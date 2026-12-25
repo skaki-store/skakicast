@@ -52,7 +52,8 @@ node sample-data/generate/index.ts multigame path/to/folder  # games.pgn next to
 node sample-data/generate/index.ts errors path/to/folder     # broken files
 ```
 
-Icons are made from the logo with `pnpm tauri icon src/assets/logo.svg`; delete the `android` and `ios` folders it adds.
+Program icons are made with `pnpm tauri icon src/assets/icon.svg`; delete the `android` and `ios` folders it adds. Do not use
+`logo.svg` for them: its white knight is only for dark backgrounds inside the app.
 
 ## Release
 
