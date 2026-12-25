@@ -1,10 +1,8 @@
 [package]
-name = "broadcaster"
+name = "skakicast"
 version = "0.0.0"
-description = "Lichess Broadcaster"
-authors = ["you"]
-license = ""
-repository = ""
+description = "SkakiCast, a modified version of Lichess Broadcaster"
+license = "AGPL-3.0-or-later"
 edition = "2021"
 
 # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
@@ -14,6 +12,7 @@ tauri-build = { version = "2", features = [] }
 
 [dependencies]
 fix-path-env = { git = "https://github.com/tauri-apps/fix-path-env-rs" }
+keyring = { version = "3", features = ["apple-native", "windows-native", "sync-secret-service", "crypto-rust", "vendored"] }
 serde_json = "1.0.111"
 tauri = { version = "2", features = [ "wry", "objc-exception", "devtools", "native-tls-vendored"], default-features = false }
 tauri-plugin-deep-link = "2"

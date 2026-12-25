@@ -1,0 +1,13 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "bundle": {
+    "createUpdaterArtifacts": true
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "PUBLIC KEY FROM: pnpm tauri signer generate",
+      "endpoints": ["https://example.org/skakicast/latest.json"],
+      "requireSignedVersion": true
+    }
+  }
+}

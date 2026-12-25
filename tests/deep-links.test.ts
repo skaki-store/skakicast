@@ -1,37 +1,14 @@
-import { expect, test } from 'vitest';
-import { convertLichessUrlToDeepLink, parseDeepLink } from '../src/deep-links';
-
-// from lila's conf/routes:
-// GET   /broadcast/by/:user                     controllers.RelayTour.by(user: UserStr, page: Int ?= 1)
-// GET   /broadcast/subscribed                   controllers.RelayTour.subscribed(page: Int ?= 1)
-// GET   /broadcast/all-private                  controllers.RelayTour.allPrivate(page: Int ?= 1)
-// GET   /broadcast/:ts/$id<\w{8}>               controllers.RelayTour.show(ts, id: RelayTourId)
-// GET   /broadcast/$tourId<\w{8}>/players       controllers.RelayTour.playersView(tourId: RelayTourId)
-// GET   /broadcast/$tourId<\w{8}>/players/:id   controllers.RelayTour.player(tourId: RelayTourId, id:  String)
-// GET   /broadcast/:ts/:rs/$roundId<\w{8}>      controllers.RelayRound.show(ts, rs, roundId: RelayRoundId)
-// GET   /broadcast/:ts/:rs/$roundId<\w{8}>/$chapterId<\w{8}> controllers.RelayRound.chapter(ts, rs, roundId: RelayRoundId, chapterId: StudyChapterId)
-// GET   /broadcast/$roundId<\w{8}>/teams        controllers.RelayRound.teamsView(roundId: RelayRoundId)
-test.each([
-  { path: String.raw`/broadcast/by/:user` },
-  { path: String.raw`/broadcast/subscribed` },
-  { path: String.raw`/broadcast/all-private` },
-  { path: String.raw`/broadcast/:ts/$id<\w{8}>` },
-  { path: String.raw`/broadcast/$tourId<\w{8}>/players` },
-  { path: String.raw`/broadcast/$tourId<\w{8}>/players/:id` },
-  { path: String.raw`/broadcast/:ts/:rs/$roundId<\w{8}>` },
-  { path: String.raw`/broadcast/:ts/:rs/$roundId<\w{8}>/$chapterId<\w{8}>` },
-  { path: String.raw`/broadcast/$roundId<\w{8}>/teams` },
-])('lila route ($path)', ({ path }) => {
-  expect(parseDeepLink(`lichess-broadcaster:/${path}`)).toEqual({
-    scheme: 'lichess-broadcaster',
-    path,
-  });
-});
+import { beforeEach, expect, it, test, vi } from 'vitest';
+import { toast } from 'vue3-toastify';
+import { openDeepLinks, parseDeepLink } from '../src/deep-links';
+import { router } from '../src/router';
+import { connected } from './helpers';
 
 test('basic deep links', () => {
-  expect(parseDeepLink('lichess-broadcaster://')).toEqual({
-    scheme: 'lichess-broadcaster',
-    path: '/',
+  expect(parseDeepLink('skakicast://')).toEqual({ scheme: 'skakicast', path: '/' });
+  expect(parseDeepLink('skakicast://rounds/12?site=https%3A%2F%2Fclub.example')).toEqual({
+    scheme: 'skakicast',
+    path: '/rounds/12?site=https%3A%2F%2Fclub.example',
   });
 });
 
@@ -39,11 +16,37 @@ test('invalid deep links', () => {
   expect(() => parseDeepLink('foo')).toThrowError('Invalid deep link: foo');
 });
 
-test('convert lichess url to deep link', () => {
-  expect(convertLichessUrlToDeepLink('http://localhost:8080/broadcast/suriname-festival/round-2/BEpc6OSp')).toEqual({
-    scheme: 'lichess-broadcaster',
-    path: '/broadcast/suriname-festival/round-2/BEpc6OSp',
-  });
+const push = vi.spyOn(router, 'push').mockResolvedValue(undefined);
 
-  expect(() => convertLichessUrlToDeepLink('foo')).toThrowError('Invalid URL');
+beforeEach(() => {
+  push.mockClear();
+  vi.mocked(toast.error).mockClear();
+});
+
+it('opens rounds and tournaments of the connected site', () => {
+  connected();
+  openDeepLinks([
+    'skakicast://rounds/12?site=https%3A%2F%2Fclub.example',
+    'skakicast://events/3?site=https://www.club.example/',
+  ]);
+  expect(push.mock.calls).toEqual([['/rounds/12'], ['/events/3']]);
+});
+
+it('never switches to another site', () => {
+  const user = connected();
+  openDeepLinks(['skakicast://rounds/12?site=https%3A%2F%2Fevil.example']);
+  expect(push).not.toHaveBeenCalled();
+  expect(toast.error).toHaveBeenCalled();
+  expect(user.site?.base).toBe('https://club.example');
+});
+
+it('ignores everything else', () => {
+  connected();
+  openDeepLinks([
+    'foo',
+    'skakicast://settings?site=https://club.example',
+    'skakicast://rounds/12',
+    'skakicast://rounds/x?site=https://club.example',
+  ]);
+  expect(push).not.toHaveBeenCalled();
 });

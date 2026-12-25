@@ -10,12 +10,6 @@ const user = useUserStore();
 const favorites = useFavoritesStore();
 const settings = useSettingsStore();
 
-settings.setVersion();
-
-if (user.isLoggedIn()) {
-  user.validateToken();
-}
-
 requestNotificationPermission();
 </script>
 
@@ -24,7 +18,8 @@ requestNotificationPermission();
     <div class="fixed inset-y-0 z-50 flex w-72 flex-col">
       <div class="flex grow flex-col gap-y-5 overflow-y-auto bg-gray-900 px-6 pb-4">
         <div class="flex h-16 shrink-0 items-center">
-          <img class="h-8" src="./assets/lichess-white.svg" alt="Lichess logo" />
+          <img class="h-9" src="./assets/logo.svg" alt="" />
+          <span class="ml-3 text-lg font-semibold text-white">SkakiCast</span>
         </div>
         <nav class="flex flex-1 flex-col">
           <ul class="flex flex-1 flex-col gap-y-7">
@@ -55,8 +50,8 @@ requestNotificationPermission();
                   </router-link>
 
                   <router-link
-                    v-if="user.isLoggedIn()"
-                    :to="{ name: RouteNames.FindBroadcast }"
+                    v-if="user.isConnected()"
+                    :to="{ name: RouteNames.Tournaments }"
                     class="group flex gap-x-3 rounded-md p-2 text-sm font-semibold leading-6 text-gray-400 hover:text-white hover:bg-gray-800"
                     active-class="bg-gray-800 text-white"
                   >
@@ -71,21 +66,21 @@ requestNotificationPermission();
                       <path
                         stroke-linecap="round"
                         stroke-linejoin="round"
-                        d="m21 21-5.197-5.197m0 0A7.5 7.5 0 1 0 5.196 5.196a7.5 7.5 0 0 0 10.607 10.607Z"
+                        d="M8.25 6.75h12M8.25 12h12m-12 5.25h12M3.75 6.75h.007v.008H3.75V6.75Zm.375 0a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0ZM3.75 12h.007v.008H3.75V12Zm.375 0a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0Zm-.375 5.25h.007v.008H3.75v-.008Zm.375 0a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0Z"
                       />
                     </svg>
-                    Find a Broadcast
+                    My tournaments
                   </router-link>
                 </li>
               </ul>
             </li>
-            <li v-if="user.isLoggedIn() && favorites.pinnedBroadcasts.length > 0">
+            <li v-if="user.isConnected() && favorites.pinnedBroadcasts.length > 0">
               <div class="text-xs font-semibold leading-6 text-gray-400">Pinned</div>
               <ul class="-mx-2 mt-2 space-y-1">
                 <li v-for="broadcast in favorites.pinnedBroadcasts" :key="broadcast.id">
                   <router-link
                     :to="{
-                      name: RouteNames['RelayTour.show'],
+                      name: RouteNames.Tournament,
                       params: {
                         id: broadcast.id,
                       },
@@ -110,45 +105,6 @@ requestNotificationPermission();
                     <span class="truncate">
                       {{ broadcast.name }}
                     </span>
-                  </router-link>
-                </li>
-              </ul>
-            </li>
-            <li v-if="user.isLoggedIn()">
-              <div class="text-xs font-semibold leading-6 text-gray-400">Broadcasts</div>
-              <ul class="-mx-2 mt-2 space-y-1">
-                <li v-for="u in favorites.sidebar">
-                  <!-- Current: "bg-gray-800 text-white", Default: "text-gray-400 hover:text-white hover:bg-gray-800" -->
-                  <router-link
-                    :to="{
-                      name: RouteNames['RelayTour.by'],
-                      params: {
-                        user: u.username,
-                      },
-                    }"
-                    class="group flex gap-x-3 rounded-md p-2 text-sm font-semibold leading-6 text-gray-400 hover:bg-gray-800 hover:text-white"
-                    active-class="bg-gray-800 text-white"
-                  >
-                    <span class="inline-flex h-6 w-6 items-center justify-center rounded-full bg-gray-500">
-                      <img
-                        v-if="user.username === 'broadcaster'"
-                        src="./assets/lichess-white.svg"
-                        class="w-3 inline-block"
-                        alt="Lichess logo"
-                      />
-                      <span v-else class="text-xs font-medium leading-none text-white">{{
-                        u.label.substring(0, 1).toUpperCase()
-                      }}</span>
-                    </span>
-                    <span class="truncate">{{ u.label }}</span>
-                  </router-link>
-                </li>
-                <li>
-                  <router-link
-                    :to="{ name: RouteNames.Settings }"
-                    class="group flex gap-x-3 rounded-md p-2 text-sm font-semibold leading-6 text-gray-400 hover:bg-gray-800 hover:text-white"
-                  >
-                    <span class="truncate">+ Add</span>
                   </router-link>
                 </li>
               </ul>

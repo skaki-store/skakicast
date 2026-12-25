@@ -34,8 +34,8 @@
       ]
     },
     "notification:default",
-    "notification:default",
     "oauth:allow-start",
+    "oauth:allow-cancel",
     {
       "identifier": "opener:allow-open-path",
       "allow": [
@@ -53,6 +53,7 @@
       ]
     },
     "os:default",
+    "os:allow-hostname",
     "shell:allow-open",
     "updater:default",
     "dialog:default",

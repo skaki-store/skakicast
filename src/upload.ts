@@ -1,7 +1,8 @@
 import { readDir, readTextFile } from '@tauri-apps/plugin-fs';
-import { lichessApiClient } from './client';
+import { api } from './client';
 import { join, sep } from '@tauri-apps/api/path';
-import { BroadcastPgnPushTags } from './types';
+import { checkPgn } from './legality';
+import { PgnTags } from './types';
 import { useLogStore } from './stores/logs';
 
 export const isPgnFile = (path: string): boolean => path.endsWith('.pgn');
@@ -39,50 +40,54 @@ export function filesToUpload(files: string[]): string[] {
   }
 }
 
-export async function uploadFolderToRound(roundId: string, folder: string): Promise<void> {
-  const files = await fileList(folder, true);
+/** Problems already logged for each round, so a repeated upload doesn't log and notify again. */
+const knownProblems = new Map<number, string>();
 
-  const toUpload = filesToUpload(files);
+export async function uploadFolderToRound(roundId: number, folder: string): Promise<void> {
+  const files = filesToUpload(await fileList(folder, true));
+  const games: string[] = [];
+  const problems: string[] = [];
 
-  const contents = await Promise.all(toUpload.map(file => readTextFile(file)));
-  await pushPgnToRound(roundId, contents.join('\n\n'));
+  for (const file of files) {
+    const checked = checkPgn(await readTextFile(file));
+    games.push(...checked.games);
+    problems.push(...checked.problems.map(problem => `${file.split(/[\\/]/).pop()}: ${problem}`));
+  }
+
+  if (games.length > 0) {
+    problems.push(...(await pushPgnToRound(roundId, games.join('\n\n'))));
+  }
+
+  const summary = problems.join('\n');
+  if (summary && summary !== knownProblems.get(roundId)) {
+    useLogStore().error(problems.join(', '));
+  }
+  knownProblems.set(roundId, summary);
 }
 
-async function pushPgnToRound(roundId: string, pgn: string): Promise<void> {
+/** Returns the problems the site found, one line per game. */
+async function pushPgnToRound(roundId: number, pgn: string): Promise<string[]> {
   const logs = useLogStore();
+  const { games } = await api.push(roundId, pgn);
 
-  const pushResponse = await lichessApiClient({
-    'Content-Type': 'text/plain',
-  }).POST('/api/broadcast/round/{broadcastRoundId}/push', {
-    params: { path: { broadcastRoundId: roundId } },
-    body: pgn,
-    bodySerializer: body => body,
-  });
-
-  const successes: {
-    games: number;
-    moves: number;
-  } = { games: 0, moves: 0 };
+  const successes = { games: 0, moves: 0 };
   const errors: string[] = [];
 
-  for (const game of pushResponse.data?.games || []) {
-    const gameName = `[Round ${pgnTag('Round', game.tags)}] ${pgnTag('White', game.tags)} vs ${pgnTag('Black', game.tags)}`;
+  for (const game of games) {
     if (game.error) {
-      errors.push(`${gameName}: ${game.error}`);
-    } else if (game.moves && game.moves > 0) {
+      errors.push(`${pgnTag('White', game.tags)} vs ${pgnTag('Black', game.tags)}: ${game.error}`);
+    } else if (game.moves > 0) {
       successes.games += 1;
       successes.moves += game.moves;
     }
   }
 
-  if (errors.length) {
-    logs.error(errors.join(', '));
-  }
   if (successes.games > 0) {
     logs.info(`Uploaded ${successes.games} games, ${successes.moves} moves`);
   }
+  return errors;
 }
 
-export function pgnTag(tag: string, tags: BroadcastPgnPushTags): string {
+export function pgnTag(tag: string, tags: PgnTags): string {
   return tags[tag] ?? `<${tag}>`;
 }

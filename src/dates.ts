@@ -1,11 +1,11 @@
-export function timestampToLocalDatetime(timestamp?: number, locales?: Intl.LocalesArgument): string {
+export function timestampToLocalDatetime(timestamp?: number | null, locales?: Intl.LocalesArgument): string {
   if (!timestamp) {
     return '';
   }
 
   const date = new Date(timestamp);
 
-  return date.toLocaleDateString(locales, {
+  return date.toLocaleDateString(locales ?? 'en-GB', {
     weekday: 'long',
     year: '2-digit',
     month: 'numeric',
@@ -15,7 +15,7 @@ export function timestampToLocalDatetime(timestamp?: number, locales?: Intl.Loca
   });
 }
 
-export function relativeTimeDisplay(timestamp?: number): string {
+export function relativeTimeDisplay(timestamp?: number | null): string {
   if (!timestamp) {
     return '';
   }
@@ -27,7 +27,7 @@ export function relativeTimeDisplay(timestamp?: number): string {
   const units: Intl.RelativeTimeFormatUnit[] = ['second', 'minute', 'hour', 'day', 'week', 'month', 'year'];
   const unitIndex = cutoffs.findIndex(cutoff => cutoff > Math.abs(deltaSeconds));
   const divisor = unitIndex ? cutoffs[unitIndex - 1] : 1;
-  const rtf = new Intl.RelativeTimeFormat(undefined, { numeric: 'auto' });
+  const rtf = new Intl.RelativeTimeFormat('en', { numeric: 'auto' });
   return rtf.format(Math.floor(deltaSeconds / divisor), units[unitIndex]);
 }
 

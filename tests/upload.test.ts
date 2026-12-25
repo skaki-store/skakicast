@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { pgnTag, sortFiles, isMultiGamePgn, fileList, filesToUpload } from '../src/upload';
 import { mockIPC } from '@tauri-apps/api/mocks';
 import { DirEntry } from '@tauri-apps/plugin-fs';
-import { BroadcastPgnPushTags } from '../src/types';
+import { PgnTags } from '../src/types';
 
 beforeAll(() => {
   Object.defineProperty(globalThis, '__TAURI_INTERNALS__', {
@@ -110,12 +110,12 @@ it('sorts files with multiple digits with full paths', () => {
 });
 
 it('returns a PGN name', () => {
-  const tags: BroadcastPgnPushTags = { White: 'Magnus Carlsen' };
+  const tags: PgnTags = { White: 'Magnus Carlsen' };
   expect(pgnTag('White', tags)).toBe('Magnus Carlsen');
 });
 
 it('returns a PGN tag', () => {
-  const tags: BroadcastPgnPushTags = { A: '1', B: '2', C: '3' };
+  const tags: PgnTags = { A: '1', B: '2', C: '3' };
   expect(pgnTag('B', tags)).toBe('2');
   expect(pgnTag('D', tags)).toBe('<D>');
 });

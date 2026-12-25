@@ -1,38 +1,30 @@
 <script setup lang="ts">
 import { open } from '@tauri-apps/plugin-dialog';
-import { watch, WatchEvent } from '@tauri-apps/plugin-fs';
-import { useLogStore } from '../stores/logs';
-import { useStatusStore } from '../stores/status';
-import { fileList, isMultiGamePgn, uploadFolderToRound } from '../upload';
-import { isWrite } from '../watcher';
 import { computed } from 'vue';
 import { openPath } from '@tauri-apps/plugin-opener';
-import { BroadcastRound } from '../types';
-import { lichessApiClient } from '../client';
 import { toast } from 'vue3-toastify';
+import { useLogStore } from '../stores/logs';
+import { useStatusStore } from '../stores/status';
+import { RoundWithTournament } from '../types';
+import { fileList, isMultiGamePgn } from '../upload';
+import { startWatching } from '../watching';
 
 const logs = useLogStore();
 const status = useStatusStore();
 
 const props = defineProps<{
-  round: BroadcastRound;
+  round: RoundWithTournament;
 }>();
 
-const roundStatus = computed(() => status.getRound(props.round.round.id));
-
-const modifiedFiles = new Set<string>();
+const roundStatus = computed(() => status.getRound(props.round.id));
 
 async function selectPgnFolder() {
-  open({ directory: true }).then(async selected => {
-    if (selected === null) {
-      return;
-    }
+  const selected = await open({ directory: true });
+  if (typeof selected !== 'string') return;
 
-    if (typeof selected !== 'string') {
-      throw new TypeError('Expected a single folder to be selected');
-    }
-
-    if (await multipleGamesPgnFiles(selected)) {
+  try {
+    const files = await fileList(selected, true);
+    if (files.filter(isMultiGamePgn).length > 1) {
       toast.error(
         `Multiple games.pgn files were found within the selected folder (${selected}).
          Make sure you select the Round folder and not the Tournament folder.`,
@@ -43,92 +35,17 @@ async function selectPgnFolder() {
       return;
     }
 
-    startWatchingFolder(selected);
-  });
-}
-
-async function multipleGamesPgnFiles(path: string): Promise<boolean> {
-  const files = await fileList(path, true);
-  return files.filter(file => file.endsWith('games.pgn')).length > 1;
-}
-
-async function startWatchingFolder(path: string) {
-  const stopWatching = await watch(path, handleFolderChange, {
-    recursive: true,
-    delayMs: 1000,
-  });
-
-  const forceUpdateViaGamesPgn = setInterval(() => {
-    uploadMultiGamePgn(path);
-  }, 60 * 1000);
-
-  const uploadIfModified = setInterval(async () => {
-    if (modifiedFiles.size === 0) return;
-
-    await uploadFolderToRound(props.round.round.id, path);
-    modifiedFiles.clear();
-
-    status.setRoundContainsAtLeastOnePgn(props.round.round.id);
-  }, 1000);
-
-  status.startRound(props.round.tour.id, props.round.round.id, path, () => {
-    stopWatching();
-    clearInterval(forceUpdateViaGamesPgn);
-    clearInterval(uploadIfModified);
-  });
-
-  await checkForExistingPgnFiles(path);
-}
-
-async function checkForExistingPgnFiles(path: string) {
-  const files = await fileList(path);
-  if (files.some(file => file.endsWith('.pgn'))) {
-    status.setRoundContainsAtLeastOnePgn(props.round.round.id);
+    await startWatching(props.round.event.id, props.round.id, props.round.name, selected);
+  } catch (error) {
+    toast.error(`The folder could not be watched: ${error}`, { autoClose: false });
   }
 }
 
-function stopWatching() {
-  status.stopRound(props.round.round.id);
-}
-
-function handleFolderChange(event: WatchEvent): void {
-  if (!isWrite(event)) return;
-
-  for (const filename of event.paths) {
-    if (filename.endsWith('.pgn')) {
-      modifiedFiles.add(filename);
-    }
-  }
-
-  if (event.paths.some(filename => isMultiGamePgn(filename))) {
-    status.setRoundHasMultiGamePgn(props.round.round.id);
-  }
-}
-
-async function uploadMultiGamePgn(path: string): Promise<void> {
-  const files = await fileList(path);
-  const hasMultiGamePgn = files.some(file => isMultiGamePgn(file));
-  const hasOtherPgnFiles = files.some(file => file.endsWith('.pgn') && !isMultiGamePgn(file));
-  if (hasMultiGamePgn && !hasOtherPgnFiles) {
-    await uploadFolderToRound(props.round.round.id, path);
-  }
-}
-
-async function resetAndReupload() {
+function resetAndReupload() {
   if (!roundStatus.value) return;
   toast.info('Resetting round and re-uploading PGNs');
-
-  logs.info('Resetting round and re-uploading PGNs');
-
-  await lichessApiClient().POST('/api/broadcast/round/{broadcastRoundId}/reset', {
-    params: {
-      path: {
-        broadcastRoundId: props.round.round.id,
-      },
-    },
-  });
-
-  await uploadFolderToRound(props.round.round.id, roundStatus.value.watchProcess.folder);
+  logs.info(`${props.round.name}: resetting round and re-uploading PGNs`);
+  roundStatus.value.watchProcess.uploads.requestReset();
 }
 </script>
 
@@ -137,7 +54,7 @@ async function resetAndReupload() {
     <div class="border-l-8 border-green-900 bg-green-800 text-gray-50 p-4">
       <div class="flex">
         <div class="ml-3">
-          <p class="font-bold">This round is currently being broadcasted.</p>
+          <p class="font-bold">This round is being broadcast.</p>
           <p>
             Currently watching folder:
             <a class="underline" href="" @click.prevent="openPath(roundStatus.watchProcess.folder)">{{
@@ -148,7 +65,7 @@ async function resetAndReupload() {
           <div class="mt-4 gap-2 flex">
             <button
               type="button"
-              @click="stopWatching"
+              @click="status.stopRound(round.id)"
               class="rounded-md bg-gray-500 px-3 py-2 text-sm font-semibold text-white shadow-xs hover:bg-gray-400"
             >
               Stop watching this folder
@@ -165,7 +82,7 @@ async function resetAndReupload() {
       </div>
     </div>
     <div
-      v-if="!status.roundContainsAtLeastOnePgn(round.round.id)"
+      v-if="!status.roundContainsAtLeastOnePgn(round.id)"
       class="bg-yellow-100 border-l-8 border-yellow-500 text-yellow-700 p-4 my-4"
     >
       <p>
@@ -175,22 +92,6 @@ async function resetAndReupload() {
         <strong>tournament</strong> folder.
       </p>
     </div>
-    <!--
-    <div
-      v-else-if="!status.roundHasMultiGamePgn(round.round.id)"
-      class="bg-yellow-100 border-l-8 border-yellow-500 text-yellow-700 p-4 my-4"
-    >
-      <p>
-        Warning: There is no <code>games.pgn</code> file found in that folder. If you're using DGT LiveChess, it is
-        recommended to enable that file (<a
-          class="underline"
-          href=""
-          @click.prevent="openPath('https://lichess.org/broadcast/app#there-is-no-gamespgn-file-in-the-folder')"
-          >See instructions here</a
-        >)
-      </p>
-    </div>
-    -->
   </div>
 
   <div v-else class="border-gray-700 border-2 p-6 my-4">
@@ -211,7 +112,7 @@ async function resetAndReupload() {
       </svg>
       Upload PGN
     </h3>
-    <p class="text-gray-300">As game PGNs are written to a folder, they can be automatically be uploaded to Lichess.</p>
+    <p class="text-gray-300">As game PGNs are written to a folder, they are uploaded to your site automatically.</p>
     <form class="mt-2">
       <button
         @click="selectPgnFolder"

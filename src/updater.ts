@@ -6,10 +6,10 @@ import { useSettingsStore } from './stores/settings';
 import { toast } from 'vue3-toastify';
 
 export async function checkForUpdates() {
-  const update = await check();
-  console.log({ update });
-
   const settings = useSettingsStore();
+  if (!settings.updatesEnabled) return;
+
+  const update = await check();
   settings.clearUpdateAvailable();
 
   if (update) {

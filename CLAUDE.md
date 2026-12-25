@@ -1,138 +1,35 @@
 # CLAUDE.md
 
-This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+Guidance for Claude Code when working in this repository.
 
-## Project Overview
+## What this is
 
-Lichess Broadcaster is a cross-platform desktop application built with Tauri (Rust + TypeScript) that automatically uploads PGN files from local folders to Lichess Broadcasts in real-time. It monitors folders where chess boards write PGN files and uploads them via the Lichess API, enabling live streaming of over-the-board tournaments.
+SkakiCast: a Tauri 2 desktop app (Vue 3, TypeScript, Tailwind, Rust) that watches a folder of PGN files and uploads them
+to a WordPress site running the SkakiCast plugin. A fork of lichess-org/broadcaster (upstream commit `e5a3091`), under
+AGPL-3.0. Never copy code from here into the plugin, which is GPL and separate; they only share the REST API.
 
-## Technology Stack
+## Commands
 
-- **Frontend**: Vue 3 + TypeScript + Tailwind CSS + Vite
-- **Backend**: Rust (Tauri v2)
-- **State Management**: Pinia with persistence
-- **Routing**: Vue Router
-- **API Client**: openapi-fetch with @lichess-org/types
-- **Testing**: Vitest with jsdom
+`pnpm tauri dev`, `pnpm test`, `pnpm tsc`, `pnpm format`, `pnpm build`, `pnpm tauri build`. In `src-tauri`:
+`cargo clippy --all -- -D warnings` and `cargo fmt`.
 
-## Development Commands
+## How it fits together
 
-```bash
-# Install dependencies
-pnpm install
+- `src/connect.ts`: connecting. Checks `/info`, opens the consent page in the browser, receives a one-time code on
+  `127.0.0.1` (PKCE + `state`), swaps it for a token.
+- `src/stores/user.ts`: the connected site and token. The token is saved by Rust commands in `lib.rs` (system credential
+  store), never in localStorage. Connecting to a _different_ site stops all watched folders, because round numbers mean
+  something else there. A refused token keeps them, so uploads continue after connecting again.
+- `src/client.ts`: the REST client. The token goes in `X-SkakiCast-Token`; redirects are never followed with it. PATCH and
+  DELETE are sent as POST with `X-HTTP-Method-Override`, since some hosts block them.
+- `src/watching.ts` → `src/upload-queue.ts` → `src/upload.ts`: a change marks the round as pending; the queue uploads the
+  whole folder, never twice at once, and retries with growing pauses. Single game files win over `games.pgn`.
+- `src/legality.ts`: games with an illegal move are held back and logged once.
+- `src/deep-links.ts`: `skakicast://rounds/12?site=…`. Links for another site only show a message.
+- Updates: the updater plugin is loaded only if the build has an `updater` config (`tauri.release.conf.example.json`).
 
-# Run development environment (starts Tauri app)
-pnpm tauri dev
+Times in the API are unix milliseconds; delays are minutes.
 
-# Type checking
-pnpm tsc
+## Tests
 
-# Build for production
-pnpm build
-
-# Format code
-pnpm format
-
-# Run tests
-pnpm test
-
-# Run tests in watch mode
-pnpm test:watch
-```
-
-## Architecture
-
-### Core Application Flow
-
-1. **Authentication**: OAuth flow via Tauri plugin (`src/stores/user.ts`) with token persistence
-2. **Deep Links**: Handle `lichess-broadcaster://` URLs to navigate to broadcasts/rounds (`src/deep-links.ts`)
-3. **Folder Watching**: Use Tauri FS plugin to monitor PGN files with 1s debounce (`src/components/FolderWatcher.vue`)
-4. **Upload Logic**: Aggregate PGN files and push to Lichess API (`src/upload.ts`)
-
-### File Upload Priority
-
-The app handles two upload modes:
-
-- **Multi-game mode**: If `games.pgn` exists, it's used exclusively (ignores individual game files)
-- **Individual mode**: Upload all `game-*.pgn` files sorted by game ID
-
-Multi-game PGN files also get force-updated every 60 seconds to ensure sync.
-
-### Key Stores (Pinia)
-
-- **user**: Authentication state, access tokens, username
-- **settings**: Lichess URL, app version
-- **logs**: Application logs with color-coded messages and error notifications
-- **status**: Track active folder watches per round
-- **favorites**: User's favorited broadcasts
-
-### API Client
-
-The `lichessApiClient` in `src/client.ts` wraps openapi-fetch with:
-
-- Automatic Authorization header from user store
-- Custom User-Agent format: `{version} as:{username}`
-- Uses Tauri's fetch plugin for HTTP requests
-- Type-safe API calls via @lichess-org/types
-
-### Routing
-
-Routes mirror Lichess broadcast URLs:
-
-- `/` - Status/Dashboard
-- `/find-broadcast` - Search broadcasts
-- `/broadcast/by/:user` - User's broadcasts
-- `/broadcast/:ts/:rs/:id` - Specific round view
-- `/settings` - App settings
-
-### Tauri Rust Backend
-
-The Rust side (`src-tauri/src/lib.rs`) initializes:
-
-- Single instance enforcement (desktop only)
-- Deep link registration (non-macOS)
-- All Tauri plugins (fs, http, dialog, updater, etc.)
-- DevTools in development mode
-- Custom command: `open_dev_tools`
-
-## Testing Utilities
-
-The repository includes test data generators in `sample-data/generate/`:
-
-```bash
-# Create test broadcasts with rounds
-pnpx tsx sample-data/generate/add-broadcasts.ts
-
-# Simulate boards writing PGN to a folder
-pnpx tsx sample-data/generate/index.ts games path/to/folder
-
-# Test multi-game PGN priority
-pnpx tsx sample-data/generate/index.ts multigame path/to/folder
-
-# Test error handling with bad PGN
-pnpx tsx sample-data/generate/index.ts errors path/to/folder
-```
-
-## Important Implementation Details
-
-### PGN File Watching
-
-- Watch debounce: 1000ms
-- Upload queue processes modified files every 1000ms
-- Recursive directory watching enabled
-- Filter events: only process write/create/modify (ignore metadata/read-only access)
-
-### Error Handling
-
-- API errors are logged to the logs store with red color
-- Desktop notifications sent for errors
-- Per-game errors from Lichess API are extracted and logged individually
-- Success metrics tracked: games uploaded, moves added
-
-### State Persistence
-
-User store and settings store use `pinia-plugin-persistedstate` to persist across app restarts.
-
-### Type Safety
-
-The project uses @lichess-org/types for full type safety with the Lichess API. All API operations have typed request/response bodies.
+`tests/setup.ts` replaces the Tauri plugins; `tests/helpers.ts` has a connected user and the `fetch` mock.

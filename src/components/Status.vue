@@ -1,12 +1,15 @@
 <script setup lang="ts">
 import { useUserStore } from '../stores/user';
-import LichessLogin from './LichessLogin.vue';
+import ConnectSite from './ConnectSite.vue';
 import Dashboard from './Dashboard.vue';
+import { useStatusStore } from '../stores/status';
 
 const user = useUserStore();
+const status = useStatusStore();
 </script>
 
 <template>
-  <Dashboard v-if="user.isLoggedIn()" />
-  <LichessLogin v-else />
+  <ConnectSite v-if="!user.isConnected()" />
+  <!-- also shown while disconnected if folders are still being watched -->
+  <Dashboard v-if="user.isConnected() || status.activeCount > 0" />
 </template>

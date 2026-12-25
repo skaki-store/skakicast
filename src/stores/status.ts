@@ -1,30 +1,31 @@
 import { UnlistenFn } from '@tauri-apps/api/event';
 import { acceptHMRUpdate, defineStore } from 'pinia';
 import { computed, ref } from 'vue';
+import type { UploadQueue } from '../upload-queue';
 
 type Status = 'Idle' | 'Broadcasting';
 
 interface WatchProcess {
   folder: string;
+  uploads: UploadQueue;
   unlisten: UnlistenFn;
 }
 
 export const useStatusStore = defineStore('status', () => {
   const rounds = ref<
     {
-      tourId: string;
-      roundId: string;
+      tourId: number;
+      roundId: number;
       watchProcess: WatchProcess;
       containsAtLeastOnePgn?: boolean;
-      hasMultiGamePgn?: boolean;
     }[]
   >([]);
 
-  const hasRound = (roundId: string) => {
+  const hasRound = (roundId: number) => {
     return rounds.value.some(round => round.roundId === roundId);
   };
 
-  const hasTournament = (tourId: string) => {
+  const hasTournament = (tourId: number) => {
     return rounds.value.some(round => round.tourId === tourId);
   };
 
@@ -35,22 +36,19 @@ export const useStatusStore = defineStore('status', () => {
     return 'Idle';
   });
 
-  const getRound = (roundId: string) => {
+  const getRound = (roundId: number) => {
     return rounds.value.find(round => round.roundId === roundId);
   };
 
-  const startRound = (tourId: string, roundId: string, folder: string, unlisten: UnlistenFn) => {
+  const startRound = (tourId: number, roundId: number, watchProcess: WatchProcess) => {
     rounds.value.push({
       tourId,
       roundId,
-      watchProcess: {
-        folder,
-        unlisten,
-      },
+      watchProcess,
     });
   };
 
-  const stopRound = (roundId: string) => {
+  const stopRound = (roundId: number) => {
     const round = getRound(roundId);
     if (round) {
       round.watchProcess.unlisten();
@@ -59,26 +57,18 @@ export const useStatusStore = defineStore('status', () => {
     rounds.value = rounds.value.filter(round => round.roundId !== roundId);
   };
 
-  const setRoundHasMultiGamePgn = (roundId: string) => {
-    const round = getRound(roundId);
-    if (round) {
-      round.hasMultiGamePgn = true;
-    }
+  const stopAll = () => {
+    for (const { roundId } of [...rounds.value]) stopRound(roundId);
   };
 
-  const roundHasMultiGamePgn = (roundId: string): boolean => {
-    const round = getRound(roundId);
-    return round?.hasMultiGamePgn ?? false;
-  };
-
-  const setRoundContainsAtLeastOnePgn = (roundId: string) => {
+  const setRoundContainsAtLeastOnePgn = (roundId: number) => {
     const round = getRound(roundId);
     if (round) {
       round.containsAtLeastOnePgn = true;
     }
   };
 
-  const roundContainsAtLeastOnePgn = (roundId: string): boolean => {
+  const roundContainsAtLeastOnePgn = (roundId: number): boolean => {
     const round = getRound(roundId);
     return round?.containsAtLeastOnePgn ?? false;
   };
@@ -91,8 +81,7 @@ export const useStatusStore = defineStore('status', () => {
     hasTournament,
     startRound,
     stopRound,
-    setRoundHasMultiGamePgn,
-    roundHasMultiGamePgn,
+    stopAll,
     setRoundContainsAtLeastOnePgn,
     roundContainsAtLeastOnePgn,
   };

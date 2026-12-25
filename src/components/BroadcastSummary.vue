@@ -1,27 +1,29 @@
 <script setup lang="ts">
-import { LichessBroadcastByUser } from '../types';
+import { TournamentInfo } from '../types';
 import { useStatusStore } from '../stores/status';
+import { useUserStore } from '../stores/user';
 import { timestampToLocalDatetime } from '../dates';
 import { RouteNames } from '../router';
 
 const status = useStatusStore();
+const user = useUserStore();
 
 const props = defineProps<{
-  broadcast: LichessBroadcastByUser;
+  broadcast: TournamentInfo;
 }>();
 </script>
 
 <template>
   <router-link
     :to="{
-      name: RouteNames['RelayTour.show'],
+      name: RouteNames.Tournament,
       params: {
-        id: props.broadcast.tour.id,
+        id: props.broadcast.id,
       },
     }"
     class="relative flex items-center space-x-4 px-4 py-4 sm:px-6 lg:px-8 hover:bg-gray-700"
     :class="{
-      'bg-green-900': status.hasTournament(props.broadcast.tour.id),
+      'bg-green-900': status.hasTournament(props.broadcast.id),
     }"
   >
     <div class="min-w-0 flex-auto">
@@ -29,20 +31,20 @@ const props = defineProps<{
         <div
           class="flex-none rounded-full p-1 text-gray-500 bg-gray-100/10"
           :class="{
-            'text-green-400 bg-green-400/10': status.hasTournament(props.broadcast.tour.id),
+            'text-green-400 bg-green-400/10': status.hasTournament(props.broadcast.id),
           }"
         >
           <div class="h-2 w-2 rounded-full bg-current"></div>
         </div>
         <h2 class="min-w-0 text-sm leading-6 text-white">
           <span class="flex gap-x-2">
-            <span class="truncate font-semibold">{{ broadcast.tour.name }}</span>
-            <template v-if="broadcast.tour.dates">
-              <span class="text-gray-400">/</span>
-              <span class="whitespace-nowrap text-gray-500">{{
-                timestampToLocalDatetime(broadcast.tour.dates[0])
-              }}</span>
-            </template>
+            <span class="truncate font-semibold">{{ broadcast.name }}</span>
+            <span class="text-gray-400">/</span>
+            <span class="whitespace-nowrap text-gray-500">{{ timestampToLocalDatetime(broadcast.created_at) }}</span>
+            <span v-if="broadcast.organiser !== user.user?.name" class="truncate text-gray-500">{{
+              broadcast.organiser
+            }}</span>
+            <span v-if="!broadcast.published" class="whitespace-nowrap text-yellow-500">Not published</span>
             <span class="absolute inset-0"></span>
           </span>
         </h2>

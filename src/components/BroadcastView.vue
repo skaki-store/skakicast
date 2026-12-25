@@ -1,93 +1,56 @@
 <script setup lang="ts">
-import { ref, computed } from 'vue';
+import { ref } from 'vue';
 import { useRoute, useRouter, onBeforeRouteUpdate } from 'vue-router';
-import { LichessBroadcastWithRoundsAndFullGroup } from '../types';
-import { lichessApiClient } from '../client';
+import { Tournament } from '../types';
+import { api } from '../client';
 import { useStatusStore } from '../stores/status';
-import { useSettingsStore } from '../stores/settings';
 import { useFavoritesStore } from '../stores/favorites';
-import { timestampToLocalDatetime } from '../dates';
-import { openPath } from '@tauri-apps/plugin-opener';
+import { openUrl } from '@tauri-apps/plugin-opener';
 import { CheckIcon, StopIcon, BookmarkIcon as BookmarkIconSolid } from '@heroicons/vue/16/solid';
 import {
   StopIcon as StopIconOutline,
   ExclamationTriangleIcon,
   BookmarkIcon as BookmarkIconOutline,
 } from '@heroicons/vue/24/outline';
+import NewRound from './NewRound.vue';
 import RoundTimes from './RoundTimes.vue';
+import { delayDisplay } from '../dates';
 import { RouteNames } from '../router';
-import { toast } from 'vue3-toastify';
 
 const route = useRoute();
 const router = useRouter();
 const status = useStatusStore();
-const settings = useSettingsStore();
 const favorites = useFavoritesStore();
 
-const broadcastId = ref<string>(route.params.id as string);
-const isLoading = ref<boolean>(true);
-const broadcast = ref<LichessBroadcastWithRoundsAndFullGroup | null>(null);
+const broadcastId = ref(Number(route.params.id));
+const isLoading = ref(true);
+const isCreating = ref(false);
+const broadcast = ref<Tournament | null>(null);
 const error = ref<string | null>(null);
 
-const hasRounds = computed<boolean>(() => {
-  return broadcast.value?.rounds ? broadcast.value.rounds.length > 0 : false;
-});
-
-const lichessUrl = computed<string>(() => {
-  if (!broadcast.value?.tour.slug || !broadcast.value?.tour.id) return '';
-  return `${settings.lichessUrl}/broadcast/${broadcast.value.tour.slug}/${broadcast.value.tour.id}`;
-});
-
-function fetchBroadcast() {
+async function fetchBroadcast() {
   isLoading.value = true;
   broadcast.value = null;
   error.value = null;
-
-  lichessApiClient()
-    .GET('/api/broadcast/{broadcastTournamentId}', {
-      params: {
-        path: {
-          broadcastTournamentId: broadcastId.value,
-        },
-      },
-    })
-    .then(response => {
-      if (response.data) {
-        broadcast.value = response.data;
-      } else {
-        error.value = 'Failed to load broadcast';
-        toast.error('Error loading broadcast');
-      }
-    })
-    .catch(() => {
-      error.value = 'An error occurred while loading the broadcast';
-      toast.error('Error loading broadcast');
-    })
-    .finally(() => {
-      isLoading.value = false;
-    });
-}
-
-function togglePin() {
-  if (!broadcast.value) return;
-
-  if (favorites.isBroadcastPinned(broadcast.value.tour.id)) {
-    favorites.unpinBroadcast(broadcast.value.tour.id);
-  } else {
-    favorites.pinBroadcast(broadcast.value.tour.id, broadcast.value.tour.name);
+  try {
+    broadcast.value = await api.tournament(broadcastId.value);
+  } catch (e) {
+    error.value = (e as Error).message;
+  } finally {
+    isLoading.value = false;
   }
 }
 
 function handleUnpin() {
   favorites.unpinBroadcast(broadcastId.value);
-  toast.success('Broadcast unpinned');
   router.push({ name: RouteNames.Home });
 }
 
 fetchBroadcast();
 
 onBeforeRouteUpdate(to => {
-  broadcastId.value = to.params.id as string;
+  broadcastId.value = Number(to.params.id);
+  isCreating.value = false;
   fetchBroadcast();
 });
 </script>
@@ -108,30 +71,33 @@ onBeforeRouteUpdate(to => {
     <div class="md:flex md:items-center md:justify-between mb-4">
       <div class="min-w-0 flex-1">
         <h2 class="text-2xl font-bold leading-7 text-white sm:truncate sm:text-3xl sm:tracking-tight">
-          {{ broadcast.tour.name }}
+          {{ broadcast.name }}
         </h2>
-        <p v-if="broadcast.tour.dates && broadcast.tour.dates.length > 0" class="mt-1 text-sm text-gray-400">
-          {{ timestampToLocalDatetime(broadcast.tour.dates[0]) }}
+        <p v-if="!broadcast.published" class="mt-1 text-sm text-yellow-500">
+          Not published yet, so visitors can't see it.
         </p>
-        <p v-if="broadcast.tour.description" class="mt-2 text-sm text-gray-300">
-          {{ broadcast.tour.description }}
+        <p v-if="broadcast.delay" class="mt-1 text-sm text-gray-400">
+          Shown with a delay of {{ delayDisplay(broadcast.delay * 60) }}
+        </p>
+        <p v-if="broadcast.description" class="mt-2 text-sm text-gray-300">
+          {{ broadcast.description }}
         </p>
       </div>
       <div class="mt-4 flex md:ml-4 md:mt-0 space-x-1">
         <button
           type="button"
-          @click="togglePin"
+          @click="favorites.togglePin(broadcast.id, broadcast.name)"
           class="inline-flex items-center gap-x-1.5 rounded-md px-3 py-2 text-sm font-semibold text-white shadow-xs transition-colors"
           :class="
-            favorites.isBroadcastPinned(broadcast.tour.id)
+            favorites.isBroadcastPinned(broadcast.id)
               ? 'bg-yellow-600 hover:bg-yellow-500'
               : 'bg-white/10 hover:bg-white/20'
           "
-          :title="favorites.isBroadcastPinned(broadcast.tour.id) ? 'Unpin broadcast' : 'Pin broadcast'"
+          :title="favorites.isBroadcastPinned(broadcast.id) ? 'Unpin tournament' : 'Pin tournament'"
         >
-          <BookmarkIconSolid v-if="favorites.isBroadcastPinned(broadcast.tour.id)" class="h-4 w-4" />
+          <BookmarkIconSolid v-if="favorites.isBroadcastPinned(broadcast.id)" class="h-4 w-4" />
           <BookmarkIconOutline v-else class="h-4 w-4" />
-          {{ favorites.isBroadcastPinned(broadcast.tour.id) ? 'Unpin' : 'Pin' }}
+          {{ favorites.isBroadcastPinned(broadcast.id) ? 'Unpin' : 'Pin' }}
         </button>
         <button
           type="button"
@@ -142,24 +108,36 @@ onBeforeRouteUpdate(to => {
         </button>
         <button
           type="button"
-          @click="openPath(lichessUrl)"
+          @click="openUrl(broadcast.url)"
           class="inline-flex items-center rounded-md bg-white/10 px-3 py-2 text-sm font-semibold text-white shadow-xs hover:bg-white/20"
         >
-          View on Lichess
+          View on site
+        </button>
+        <button
+          type="button"
+          @click="isCreating = true"
+          class="inline-flex items-center rounded-md bg-indigo-500 px-3 py-2 text-sm font-semibold text-white shadow-xs hover:bg-indigo-400 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-500"
+        >
+          &plus; New round
         </button>
       </div>
     </div>
 
-    <div v-if="hasRounds" class="overflow-y-auto">
+    <NewRound
+      v-if="isCreating"
+      :tournament-id="broadcast.id"
+      :suggested-name="`Round ${broadcast.rounds.length + 1}`"
+      @close="isCreating = false"
+    />
+
+    <div v-if="broadcast.rounds.length" class="overflow-y-auto">
       <menu class="divide-y divide-white/5">
         <router-link
           v-for="round in broadcast.rounds"
           :key="round.id"
           :to="{
-            name: RouteNames['RelayRound.show'],
+            name: RouteNames.Round,
             params: {
-              ts: '-',
-              rs: '-',
               id: round.id,
             },
           }"
@@ -170,8 +148,8 @@ onBeforeRouteUpdate(to => {
         >
           <div class="min-w-0 flex-auto">
             <h3 class="min-w-0 text-sm leading-4 text-white">
-              <CheckIcon v-if="round.finishedAt" class="size-6 inline-block text-green-600" />
-              <StopIcon v-else-if="round.ongoing" class="size-6 inline-block text-red-500" />
+              <CheckIcon v-if="round.status === 'finished'" class="size-6 inline-block text-green-600" />
+              <StopIcon v-else-if="round.status === 'live'" class="size-6 inline-block text-red-500" />
               <StopIconOutline v-else class="size-6 inline-block text-gray-500" />
               {{ round.name }}
             </h3>
@@ -182,7 +160,7 @@ onBeforeRouteUpdate(to => {
       </menu>
     </div>
 
-    <div v-else class="text-center mt-12">
+    <div v-else-if="!isCreating" class="text-center mt-12">
       <svg
         xmlns="http://www.w3.org/2000/svg"
         fill="none"
@@ -199,13 +177,13 @@ onBeforeRouteUpdate(to => {
       </svg>
 
       <h3 class="mt-2 text-sm font-semibold text-gray-200">No rounds</h3>
-      <p class="mt-1 text-sm text-gray-300">This broadcast doesn't have any rounds yet.</p>
+      <p class="mt-1 text-sm text-gray-300">This tournament doesn't have any rounds yet.</p>
     </div>
   </div>
 
   <div v-else-if="error" class="text-center mt-12">
     <ExclamationTriangleIcon class="mx-auto h-12 w-12 text-red-400" />
-    <h3 class="mt-2 text-sm font-semibold text-gray-200">Error loading broadcast</h3>
+    <h3 class="mt-2 text-sm font-semibold text-gray-200">The tournament could not be loaded</h3>
     <p class="mt-1 text-sm text-gray-300">{{ error }}</p>
 
     <div class="mt-6 flex justify-center gap-3">
@@ -216,7 +194,7 @@ onBeforeRouteUpdate(to => {
         class="inline-flex items-center gap-x-1.5 rounded-md bg-yellow-600 px-3 py-2 text-sm font-semibold text-white shadow-xs hover:bg-yellow-500"
       >
         <BookmarkIconSolid class="h-4 w-4" />
-        Unpin Broadcast
+        Unpin
       </button>
       <button
         @click="router.back()"
@@ -226,10 +204,5 @@ onBeforeRouteUpdate(to => {
         Go Back
       </button>
     </div>
-  </div>
-
-  <div v-else class="text-center mt-12">
-    <h3 class="text-sm font-semibold text-gray-200">Broadcast not found</h3>
-    <p class="mt-1 text-sm text-gray-300">Unable to load broadcast details.</p>
   </div>
 </template>

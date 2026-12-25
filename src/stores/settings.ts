@@ -1,17 +1,19 @@
 import { defineStore } from 'pinia';
+import { invoke } from '@tauri-apps/api/core';
 import { getName, getVersion } from '@tauri-apps/api/app';
 import { platform } from '@tauri-apps/plugin-os';
 import { AvailableUpdate } from '../types';
 
 export const useSettingsStore = defineStore('settings', {
   state: () => ({
-    lichessUrl: 'https://lichess.org',
     version: 'unknown',
+    updatesEnabled: false,
     updateAvailable: null as AvailableUpdate | null,
   }),
   actions: {
-    setLichessUrl(url: string) {
-      this.lichessUrl = url.replace(/\/$/, '');
+    /** Only release builds that come with an update address and key can check for updates. */
+    async setUpdatesEnabled() {
+      this.updatesEnabled = await invoke<boolean>('updates_enabled');
     },
     async setVersion() {
       const appName: string = await getName();

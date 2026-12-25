@@ -1,75 +1,101 @@
+import { invoke } from '@tauri-apps/api/core';
 import { defineStore } from 'pinia';
 import { ref } from 'vue';
-import { AccessTokenResponse } from '../types';
-import { lichessApiClient } from '../client';
+import { api, ApiError } from '../client';
+import { isSameSite } from '../site';
+import type { Site, SiteUser } from '../types';
+import { useFavoritesStore } from './favorites';
+import { useLogStore } from './logs';
+import { useStatusStore } from './status';
 
+/**
+ * The connected site and account. The token lives in the system's credential store and in memory,
+ * never in localStorage.
+ */
 export const useUserStore = defineStore(
   'user',
   () => {
-    const accessToken = ref<AccessTokenResponse | null>(null);
-    const expiresAt = ref<number | null>(null);
-    const username = ref<string | null>(null);
+    const site = ref<Site | null>(null);
+    const user = ref<SiteUser | null>(null);
+    const token = ref<string | null>(null);
 
-    function setAccessToken(token: AccessTokenResponse) {
-      accessToken.value = token;
-      expiresAt.value = new Date().getTime() + token.expires_in * 1000;
-
-      updateUser();
+    function isConnected(): boolean {
+      return token.value !== null;
     }
 
-    function updateUser() {
-      lichessApiClient()
-        .GET('/api/account')
-        .then(response => {
-          if (!response.response.ok) {
-            logout(false);
-          } else if (response.data?.username) {
-            username.value = response.data.username;
-          }
-        });
-    }
-
-    function validateToken() {
-      updateUser();
-    }
-
-    function tokenHasExpired(): boolean {
-      const oneMonthFromNow = new Date();
-      oneMonthFromNow.setMonth(oneMonthFromNow.getMonth() + 11);
-
-      return expiresAt.value === null || expiresAt.value < oneMonthFromNow.getTime();
-    }
-
-    function isLoggedIn(): boolean {
-      return !tokenHasExpired();
-    }
-
-    async function logout(deleteRemoteToken = true) {
-      if (deleteRemoteToken) {
-        await lichessApiClient().DELETE('/api/token');
+    /** At app start: fetch the token, then check in the background that the site still accepts it. */
+    async function restore() {
+      if (!site.value) return;
+      try {
+        token.value = await invoke<string | null>('load_token', { site: site.value.base });
+      } catch (error) {
+        useLogStore().error(`The saved connection could not be read: ${error}`);
       }
-
-      accessToken.value = null;
-      expiresAt.value = null;
-      username.value = null;
+      if (token.value) void refresh();
     }
 
-    function is(u: string): boolean {
-      return u.toLowerCase() === username.value?.toLowerCase();
+    async function refresh() {
+      try {
+        user.value = await api.me();
+      } catch (error) {
+        // Offline is fine: uploads retry on their own. A refused token is handled by the client.
+        if (error instanceof ApiError && error.status !== 0 && error.status !== 401) {
+          useLogStore().error(error.message);
+        }
+      }
     }
 
-    return {
-      accessToken,
-      expiresAt,
-      username,
-      validateToken,
-      setAccessToken,
-      isLoggedIn,
-      logout,
-      is,
-    };
+    async function connect(newSite: Site, newUser: SiteUser, newToken: string) {
+      if (site.value && !isSameSite(site.value.url, newSite.url)) {
+        forgetSite();
+      }
+      site.value = newSite;
+      user.value = newUser;
+      token.value = newToken;
+      try {
+        await invoke('save_token', { site: newSite.base, token: newToken });
+      } catch (error) {
+        useLogStore().error(`Connected, but only until the app closes. The connection could not be saved: ${error}`);
+      }
+    }
+
+    /**
+     * The site refused the token. The site stays remembered and watched folders stay open, so
+     * uploads continue after connecting again.
+     */
+    async function connectionLost(refused: string) {
+      if (token.value !== refused) return; // an old request; the user has connected again since
+      token.value = null;
+      useLogStore().error(`The connection to ${site.value?.name ?? 'the site'} has ended. Connect again to continue.`);
+      await deleteSavedToken();
+    }
+
+    async function disconnect() {
+      useStatusStore().stopAll();
+      if (token.value) {
+        await api.deleteToken().catch(() => undefined); // may be offline; the user can also revoke it on the site
+      }
+      token.value = null;
+      await deleteSavedToken();
+      forgetSite();
+    }
+
+    async function deleteSavedToken() {
+      if (!site.value) return;
+      await invoke('delete_token', { site: site.value.base }).catch(error => console.error(error));
+    }
+
+    /** Round numbers mean something else on another site, so nothing may carry over. */
+    function forgetSite() {
+      useStatusStore().stopAll();
+      useFavoritesStore().clear();
+      site.value = null;
+      user.value = null;
+    }
+
+    return { site, user, token, isConnected, restore, refresh, connect, connectionLost, disconnect };
   },
   {
-    persist: true,
+    persist: { pick: ['site', 'user'] },
   },
 );

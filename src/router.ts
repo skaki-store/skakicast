@@ -1,7 +1,6 @@
 import { createRouter, createWebHistory } from 'vue-router';
-import BroadcastsByUser from './components/BroadcastsByUser.vue';
 import BroadcastView from './components/BroadcastView.vue';
-import FindBroadcast from './components/FindBroadcast.vue';
+import MyTournaments from './components/MyTournaments.vue';
 import NotFound from './components/NotFound.vue';
 import Round from './components/Round.vue';
 import Settings from './components/Settings.vue';
@@ -9,12 +8,11 @@ import Status from './components/Status.vue';
 
 export enum RouteNames {
   Home = 'Home',
-  FindBroadcast = 'FindBroadcast',
   Settings = 'Settings',
   NotFound = 'NotFound',
-  'RelayTour.by' = 'RelayTour.by',
-  'RelayTour.show' = 'RelayTour.show',
-  'RelayRound.show' = 'RelayRound.show',
+  Tournaments = 'Tournaments',
+  Tournament = 'Tournament',
+  Round = 'Round',
 }
 
 export const router = createRouter({
@@ -26,29 +24,24 @@ export const router = createRouter({
       name: RouteNames.Home,
     },
     {
-      path: '/find-broadcast',
-      component: FindBroadcast,
-      name: RouteNames.FindBroadcast,
-    },
-    {
       path: '/settings',
       component: Settings,
       name: RouteNames.Settings,
     },
     {
-      path: '/broadcast/by/:user',
-      component: BroadcastsByUser,
-      name: RouteNames['RelayTour.by'],
+      path: '/events',
+      component: MyTournaments,
+      name: RouteNames.Tournaments,
     },
     {
-      path: '/broadcast/:id',
+      path: '/events/:id(\\d+)',
       component: BroadcastView,
-      name: RouteNames['RelayTour.show'],
+      name: RouteNames.Tournament,
     },
     {
-      path: '/broadcast/:ts/:rs/:id',
+      path: '/rounds/:id(\\d+)',
       component: Round,
-      name: RouteNames['RelayRound.show'],
+      name: RouteNames.Round,
     },
     {
       path: '/:pathMatch(.*)*',

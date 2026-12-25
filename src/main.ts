@@ -9,10 +9,8 @@ import App from './App.vue';
 import './styles.css';
 import { checkForUpdates } from './updater';
 import { listenForDeepLinks } from './deep-links';
-
-checkForUpdates();
-
-await listenForDeepLinks();
+import { useSettingsStore } from './stores/settings';
+import { useUserStore } from './stores/user';
 
 const pinia = createPinia();
 pinia.use(piniaPluginPersistedstate);
@@ -20,6 +18,11 @@ pinia.use(piniaPluginPersistedstate);
 const app = createApp(App);
 
 app.use(pinia);
+
+const settings = useSettingsStore();
+await settings.setVersion();
+await useUserStore().restore();
+
 app.use(router);
 app.use(Vue3Toastify, {
   autoClose: 3000,
@@ -28,3 +31,8 @@ app.use(Vue3Toastify, {
 } as ToastContainerOptions);
 
 app.mount('#app');
+
+await listenForDeepLinks();
+
+await settings.setUpdatesEnabled();
+checkForUpdates().catch(error => console.error('Update check failed:', error));

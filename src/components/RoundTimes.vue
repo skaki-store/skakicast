@@ -1,18 +1,18 @@
 <script setup lang="ts">
 import { computed } from 'vue';
-import { BroadcastRoundInfo } from '../types';
+import { RoundInfo } from '../types';
 import { relativeTimeDisplay, timestampToLocalDatetime } from '../dates';
 
 const props = defineProps<{
-  round: BroadcastRoundInfo;
+  round: RoundInfo;
 }>();
 
 const relativeTime = computed<string>(() => {
-  return relativeTimeDisplay(props.round.startsAt);
+  return relativeTimeDisplay(props.round.starts_at);
 });
 
 const startsAt = computed<string>(() => {
-  return timestampToLocalDatetime(props.round.startsAt);
+  return timestampToLocalDatetime(props.round.starts_at);
 });
 </script>
 
