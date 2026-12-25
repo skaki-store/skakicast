@@ -68,7 +68,7 @@ async function openDevTools() {
         <a href="#" class="underline" @click.prevent="openUrl('https://www.gnu.org/licenses/agpl-3.0.html')"
           >GNU Affero General Public License, version 3</a
         >, without any warranty.
-        <a v-if="SOURCE_URL" href="#" class="underline" @click.prevent="openUrl(SOURCE_URL)">Get the source code</a>
+        <a href="#" class="underline" @click.prevent="openUrl(SOURCE_URL)">Get the source code</a>
       </p>
       <p class="mb-2 text-sm leading-6 text-gray-400">
         Click here to <a href="#" class="underline" @click.prevent="openDevTools()">open dev tools</a> to check for

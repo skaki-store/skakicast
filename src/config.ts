@@ -5,8 +5,5 @@ export const DEEP_LINK_SCHEME = 'skakicast';
 
 export const UPSTREAM_URL = 'https://github.com/lichess-org/broadcaster';
 
-/**
- * Where the source of this build can be found (AGPL-3.0, section 13). Set VITE_SOURCE_URL when
- * building a release.
- */
-export const SOURCE_URL: string = import.meta.env.VITE_SOURCE_URL || '';
+/** Where users get the source of this build, as the AGPL requires. Forks set VITE_SOURCE_URL. */
+export const SOURCE_URL: string = import.meta.env.VITE_SOURCE_URL || 'https://github.com/skaki-store/skakicast';

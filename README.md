@@ -57,11 +57,13 @@ Icons are made from the logo with `pnpm tauri icon src/assets/logo.svg`; delete 
 ## Release
 
 ```bash
-VITE_SOURCE_URL=https://github.com/you/skakicast pnpm tauri build
+pnpm tauri build
 ```
 
-`VITE_SOURCE_URL` is the public address of the source code of this build. The AGPL requires that users can get it; Settings
-shows the link. The installers are in `src-tauri/target/release/bundle/`.
+Settings links to the source code at https://github.com/skaki-store/skakicast, because the AGPL requires that users can get
+it. If you distribute your own version, build it with `VITE_SOURCE_URL` set to the public address of your source.
+
+The installers are in `src-tauri/target/release/bundle/`.
 
 Update checks are off until a release has its own key and address:
 
