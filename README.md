@@ -70,3 +70,6 @@ Update checks are off until a release has its own key and address:
 1. `pnpm tauri signer generate` creates the key. Keep the private part secret and backed up.
 2. Copy `src-tauri/tauri.release.conf.example.json` to `src-tauri/tauri.release.conf.json` and fill it in.
 3. Build with `TAURI_SIGNING_PRIVATE_KEY` set and `--config src-tauri/tauri.release.conf.json`.
+4. `node scripts/latest-json.mjs --notes "What changed"` checks the Windows signatures and writes `latest.json`.
+5. Attach the files it lists to a GitHub release tagged `v` + version. Apps see it once the release is published and marked
+   as latest.
